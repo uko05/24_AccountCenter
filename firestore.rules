@@ -391,7 +391,7 @@ service cloud.firestore {
       // (以前は対戦相手のレートもクライアントが書いていたため、誰でも任意のユーザーのレートを変えられた)
       allow update: if request.auth != null
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['rating', 'matchCount', 'winCount', 'lastMatchAt', 'charaWins', 'playerName', 'achievements', 'achievementCount', 'achStats', 'equippedTitles', 'unlockedHiddenCharas', 'unlockedHiddenCharaCount', 'sharedUserId', 'hubArtUnlocked', 'challengeProgress', 'cpuMatch', 'charaLosses', 'soloRecords', 'challengeRecords'])
+        && request.resource.data.keys().hasOnly(['rating', 'matchCount', 'winCount', 'lastMatchAt', 'charaWins', 'playerName', 'achievements', 'achievementCount', 'achStats', 'equippedTitles', 'unlockedHiddenCharas', 'unlockedHiddenCharaCount', 'sharedUserId', 'hubArtUnlocked', 'challengeProgress', 'cpuMatch', 'charaLosses', 'soloRecords', 'challengeRecords', 'season', 'seasonPeak', 'seasonBadges', 'equippedSeasonBadge'])
         // charaLosses: ランク戦のキャラごとの負け数(サーバーだけが書く)。soloRecords/challengeRecords: CPU戦・挑戦シリーズの戦績(2026-11-03)
         && (!("soloRecords" in request.resource.data) || request.resource.data.soloRecords is map)
         && (!("challengeRecords" in request.resource.data) || request.resource.data.challengeRecords is map)
@@ -400,7 +400,11 @@ service cloud.firestore {
         && (!("challengeProgress" in request.resource.data) || request.resource.data.challengeProgress is map)
         // hubArtUnlocked: 原神おみくじで10枚集めた裏面のID(トップ画面に使える。2026-10-11)
         && (!("hubArtUnlocked" in request.resource.data) || (request.resource.data.hubArtUnlocked is list && request.resource.data.hubArtUnlocked.size() <= 1000))
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['rating', 'matchCount', 'winCount', 'charaWins', 'charaLosses', 'lastMatchAt', 'cpuMatch'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['rating', 'matchCount', 'winCount', 'charaWins', 'charaLosses', 'lastMatchAt', 'cpuMatch', 'season', 'seasonPeak', 'seasonBadges'])
+        // シーズン(2026-11-30、functions/connectSeason.js): season/seasonPeak/seasonBadges はサーバーだけが書く。
+        // equippedSeasonBadge は本人が付けるバッジ(持っているシーズンのキーか null)。付けると対戦相手にも見える
+        && (!("equippedSeasonBadge" in request.resource.data) || request.resource.data.equippedSeasonBadge == null
+            || (request.resource.data.equippedSeasonBadge is string && "seasonBadges" in resource.data && request.resource.data.equippedSeasonBadge in resource.data.seasonBadges))
         && (!("playerName" in request.resource.data) || (request.resource.data.playerName is string && request.resource.data.playerName.size() <= 20))
         && (!("achievements" in request.resource.data) || request.resource.data.achievements is list)
         && (!("achievementCount" in request.resource.data) || (request.resource.data.achievementCount is int && request.resource.data.achievementCount >= 0 && request.resource.data.achievementCount <= 200))

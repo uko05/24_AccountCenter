@@ -195,6 +195,9 @@ const connectCpu = require('./connectCpu');
 exports.connectCpuStart = connectCpu.connectCpuStart;
 exports.connectCpuFinish = connectCpu.connectCpuFinish;
 
+// 10_connect のランク戦シーズン(3か月ごとのバッジ付与・ゆるいリセット。詳細は connectSeason.js 冒頭)
+exports.connectSeasonSweep = require('./connectSeason').connectSeasonSweep;
+
 // うーこオークションの同時出品数の上限(詳細は auctionLimit.js 冒頭)
 Object.assign(exports, require('./auctionLimit'));
 

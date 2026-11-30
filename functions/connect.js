@@ -11,6 +11,7 @@
 
 const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const admin = require('firebase-admin');
+const { applyRoll, peakFields } = require('./connectSeason');
 
 const INITIAL_RATING = 1500;
 const RATING_FLOOR = 100;
@@ -23,7 +24,7 @@ const LOSER_STALE_MS = 8 * 1000;
 
 // 10_connect/public/scripts/rankConfig.js と同じ閾値(集計でランク帯別に見るため記録する)
 const RANK_TIERS = [
-  [2500, 'Bakata Legend'], [2200, 'Legend'], [2000, 'Diamond'], [1800, 'Platinum'],
+  [2500, 'Bakata L'], [2200, 'Legend'], [2000, 'Diamond'], [1800, 'Platinum'],
   [1600, 'Gold'], [1400, 'Silver'], [0, 'Bronze'],
 ];
 function tierOf(rating) {
@@ -110,8 +111,15 @@ exports.connectRateMatch = onDocumentUpdated('connectRooms/{roomId}', async (eve
     const p2Ref = db.collection('connectUsers').doc(p2);
     const [p1Snap, p2Snap] = await Promise.all([tx.get(p1Ref), tx.get(p2Ref)]);
     const fresh = { rating: INITIAL_RATING, matchCount: 0, winCount: 0, charaWins: {} };
-    const u1 = p1Snap.exists ? { ...fresh, ...p1Snap.data() } : fresh;
-    const u2 = p2Snap.exists ? { ...fresh, ...p2Snap.data() } : fresh;
+    let u1 = p1Snap.exists ? { ...fresh, ...p1Snap.data() } : fresh;
+    let u2 = p2Snap.exists ? { ...fresh, ...p2Snap.data() } : fresh;
+    // シーズンが変わっていたら、先にバッジ付与とゆるいリセットをしてから計算する(connectSeason.js)
+    let roll1 = { extra: {} };
+    let roll2 = { extra: {} };
+    if (!reason) {
+      roll1 = applyRoll(u1, nowMs); u1 = roll1.u;
+      roll2 = applyRoll(u2, nowMs); u2 = roll2.u;
+    }
 
     // キャラIDはルールで試合中に変更できない player1_CharaID/player2_CharaID を使う
     const p1CharaId = room.player1_CharaID;
@@ -154,8 +162,8 @@ exports.connectRateMatch = onDocumentUpdated('connectRooms/{roomId}', async (eve
           : (u.charaLosses || {}),
         lastMatchAt: serverNow,
       });
-      tx.set(p1Ref, userUpdate(u1, p1, p1After), { merge: true });
-      tx.set(p2Ref, userUpdate(u2, p2, p2After), { merge: true });
+      tx.set(p1Ref, { ...roll1.extra, ...userUpdate(u1, p1, p1After), ...peakFields(u1, p1After, nowMs) }, { merge: true });
+      tx.set(p2Ref, { ...roll2.extra, ...userUpdate(u2, p2, p2After), ...peakFields(u2, p2After, nowMs) }, { merge: true });
 
       statRefs.forEach((ref, i) => {
         const cur = statSnaps[i].exists ? statSnaps[i].data() : { pickCount: 0, winCount: 0 };

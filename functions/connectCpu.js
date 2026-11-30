@@ -18,6 +18,7 @@
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
+const { applyRoll, peakFields } = require('./connectSeason');
 
 const INITIAL_RATING = 1500;
 const RATING_FLOOR = 100;
@@ -105,11 +106,14 @@ function matchRecord(uid, u, m, st, newRating, extra = {}) {
   };
 }
 // 途中で閉じた対局を「退出の負け」として処理する(トランザクションの中で呼ぶ)
-function settleAbandoned(tx, db, uid, u) {
+function settleAbandoned(tx, db, uid, u0) {
+  // シーズンが変わっていたら、先にバッジ付与とゆるいリセット(connectSeason.js)
+  const nowMs = Date.now();
+  const { u, extra } = applyRoll(u0, nowMs);
   const m = u.cpuMatch;
   const st = { result: 'cpu', resultType: 'leave', wins: null, ultCount: null };
   const newRating = ratingAfter(u.rating ?? INITIAL_RATING, u.matchCount || 0, m.cpuRating, 'cpu', 'leave');
-  tx.set(db.collection('connectUsers').doc(uid), userUpdate(u, m, 'cpu', newRating), { merge: true });
+  tx.set(db.collection('connectUsers').doc(uid), { ...extra, ...userUpdate(u, m, 'cpu', newRating), ...peakFields(u, newRating, nowMs) }, { merge: true });
   tx.set(db.collection('connectMatches').doc(m.matchId), matchRecord(uid, u, m, st, newRating, { abandoned: true }));
   return newRating;
 }
@@ -126,8 +130,14 @@ exports.connectCpuStart = onCall({ region: 'asia-northeast1' }, async (req) => {
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(userRef);
     let u = snap.exists ? snap.data() : { rating: INITIAL_RATING, matchCount: 0, winCount: 0, charaWins: {} };
-    let rating = u.rating ?? INITIAL_RATING;
     let abandonedSettled = false;
+    if (!u.cpuMatch) {
+      // シーズンが変わっていたら、CPUのレートを決める前にリセットしておく(途中の対局がある時は settleAbandoned が行う)
+      const r0 = applyRoll(u, Date.now());
+      if (Object.keys(r0.extra).length) tx.set(userRef, r0.extra, { merge: true });
+      u = r0.u;
+    }
+    let rating = u.rating ?? INITIAL_RATING;
     if (u.cpuMatch) { // 前のCPU戦を途中で閉じていた → 負けにしてから始める
       rating = settleAbandoned(tx, db, uid, u);
       u = { ...u, rating, matchCount: (u.matchCount || 0) + 1 };
@@ -179,11 +189,12 @@ exports.connectCpuFinish = onCall({ region: 'asia-northeast1', memory: '1GiB', t
 
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(userRef);
-    const u = snap.data() || {};
+    const nowMs = Date.now();
+    const { u, extra } = applyRoll(snap.data() || {}, nowMs); // シーズンの切り替え(connectSeason.js)
     const m = u.cpuMatch;
     if (!m || m.matchId !== matchId) throw new HttpsError('failed-precondition', 'already settled');
     const newRating = ratingAfter(u.rating ?? INITIAL_RATING, u.matchCount || 0, m.cpuRating, st.result, st.resultType);
-    tx.set(userRef, userUpdate(u, m, st.result, newRating), { merge: true });
+    tx.set(userRef, { ...extra, ...userUpdate(u, m, st.result, newRating), ...peakFields(u, newRating, nowMs) }, { merge: true });
     tx.set(db.collection('connectMatches').doc(matchId), matchRecord(uid, u, m, st, newRating, st.invalid ? { invalidLog: true } : {}));
     return {
       result: st.result, resultType: st.resultType, straight: !!st.straight,
