@@ -121,7 +121,8 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentBid', 'currentBidderId', 'currentBidderName', 'bidCount'])
         && request.resource.data.currentBidderId == myOmikujiId()
         && request.resource.data.currentBidderId != resource.data.sellerId
-        && request.resource.data.currentBid is number
+        && request.resource.data.currentBid is int
+        && request.resource.data.currentBid % 5 == 0
         && request.resource.data.currentBid > (resource.data.currentBid > 0 ? resource.data.currentBid : resource.data.startPrice - 1)
         && request.resource.data.bidCount == ('bidCount' in resource.data ? resource.data.bidCount : 0) + 1;
 
