@@ -211,8 +211,12 @@ service cloud.firestore {
 
     // AccountCenter 機種変申請（未登録ユーザーでも送信できるよう作成は誰でも可。
     // 閲覧・処理(更新)・却下(更新)・削除は管理者のみ）
+    // 1日1回まで(2026-12-01): ドキュメントIDを「申請元UID_日本時間の日数」に決め、同じIDは2回作れない
+    // (2回目は既存ドキュメントの更新になり、更新は管理者のみなので拒否される)
     match /mergeRequests/{requestId} {
-      allow create: if true;
+      allow create: if request.resource.data.newUserId is string
+        && requestId == request.resource.data.newUserId + '_'
+             + string(int((request.time.toMillis() + 32400000) / 86400000));
       allow read, update, delete: if isAdmin();
     }
 

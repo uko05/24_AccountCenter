@@ -408,7 +408,6 @@ async function loadRequests() {
       </div>
     `;
     card.querySelector('[data-action="reject"]').addEventListener('click', async () => {
-      if (!confirm('この申請を却下しますか？')) return;
       await setDoc(doc(db, 'mergeRequests', reqDoc.id), { status: 'rejected', resolvedAt: serverTimestamp() }, { merge: true });
       loadRequests();
     });

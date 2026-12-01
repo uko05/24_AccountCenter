@@ -75,6 +75,7 @@ const i18n = {
     msgNeedOmikujiFirstMerge: '先にこの端末でおみくじサイトを一度開いてから申請してください。',
     msgMergeOk: '申請を受け付けました。管理者が確認後、データを引き継ぎます。',
     msgMergeFail: '送信に失敗しました',
+    msgMergeDaily: '申請は1日1回までです。管理者の確認をお待ちください。',
     errUsedId: 'そのIDは既に使われています。別のIDを選んでください。',
     errWeakPw: 'パスワードは6文字以上にしてください。',
     errInvalidId: 'IDに使えない文字が含まれています。',
@@ -133,6 +134,7 @@ const i18n = {
     msgNeedOmikujiFirstMerge: 'Please open the omikuji site on this device once before submitting.',
     msgMergeOk: 'Request received. The admin will transfer your data after verifying.',
     msgMergeFail: 'Failed to send',
+    msgMergeDaily: 'You can submit only once a day. Please wait for the admin to check it.',
     errUsedId: 'That ID is already taken. Please choose another.',
     errWeakPw: 'Password must be at least 6 characters.',
     errInvalidId: 'That ID contains characters that cannot be used.',
@@ -354,20 +356,33 @@ mergeBtn.addEventListener('click', async () => {
   if (!name || !birthday) { showMsg(mergeMsg, t('msgFillMerge'), true); return; }
 
   const uidNow = ensureOmikujiUid();
+  // 1日1回まで: IDは「UID_日本時間の日数」(ルールでサーバーの時刻と照合する)
+  const dayNo = Math.floor((Date.now() + 9 * 3600000) / 86400000);
+  const lsKey = 'accountMergeRequestDay';
+  try {
+    if (localStorage.getItem(lsKey) === String(dayNo)) { showMsg(mergeMsg, t('msgMergeDaily'), true); return; }
+  } catch (_) { /* 読めなくてもサーバー側で弾く */ }
 
   mergeBtn.disabled = true;
   try {
-    await addDoc(collection(db, 'mergeRequests'), {
+    await setDoc(doc(db, 'mergeRequests', `${uidNow}_${dayNo}`), {
       name, birthday,
       newUserId: uidNow,
       status: 'pending',
       createdAt: serverTimestamp(),
     });
     showMsg(mergeMsg, t('msgMergeOk'), false);
+    try { localStorage.setItem(lsKey, String(dayNo)); } catch (_) { /* 無視 */ }
     document.getElementById('merge-name').value = '';
     document.getElementById('merge-birthday').value = '';
   } catch (e) {
-    showMsg(mergeMsg, `${t('msgMergeFail')}（${e.code || e.message}）`, true);
+    if (e.code === 'permission-denied') {
+      // 今日すでに申請済み(同じIDが既にある)。日付の変わり目で端末の時計がずれている時もここに来る
+      try { localStorage.setItem(lsKey, String(dayNo)); } catch (_) { /* 無視 */ }
+      showMsg(mergeMsg, t('msgMergeDaily'), true);
+    } else {
+      showMsg(mergeMsg, `${t('msgMergeFail')}（${e.code || e.message}）`, true);
+    }
   } finally {
     mergeBtn.disabled = false;
   }
