@@ -876,6 +876,7 @@ function renderLikeUpHistory() {
 // 誰が願いの結晶を交換したか(wishCrystalBuy、08_UPoint)・どの裏面に使ったか(wishCrystalUse、
 // 14_GenshinOmikuji/wishCrystal.js)を ukoPointsLog から読んで新しい順に並べる。
 // UP取得履歴は直近300件しか読まないので埋もれないよう、種類で絞って別に読む(開いたときだけ)。
+// 2026-12-01: UP宝くじの当選で結晶をもらった人(lotteryWin の meta.crystals > 0)も出す。
 const WISH_LOG_FETCH_LIMIT = 500;
 const wishLogListEl = document.getElementById('wish-log-list');
 const wishLogCountEl = document.getElementById('wish-log-count');
@@ -893,10 +894,11 @@ async function loadWishLog() {
     // createdAt で並べる複合インデックスを増やさないよう、種類だけで絞ってブラウザ側で並べ替える
     const snap = await getDocs(query(
       collection(db, 'ukoPointsLog'),
-      where('type', 'in', ['wishCrystalBuy', 'wishCrystalUse']),
+      where('type', 'in', ['wishCrystalBuy', 'wishCrystalUse', 'lotteryWin']),
       limit(WISH_LOG_FETCH_LIMIT),
     ));
     const rows = snap.docs.map((d) => d.data())
+      .filter((d) => d.type !== 'lotteryWin' || (d.meta?.crystals || 0) > 0)
       .map((d) => ({ ...d, createdAtMs: d.createdAt?.toMillis?.() ?? 0 }))
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
     renderWishLog(rows);
@@ -911,7 +913,8 @@ function renderWishLog(rows) {
   latestWishLogRows = rows;
   const buys = rows.filter((r) => r.type === 'wishCrystalBuy').length;
   const uses = rows.filter((r) => r.type === 'wishCrystalUse').length;
-  if (wishLogCountEl) wishLogCountEl.textContent = `交換 ${buys}件 ／ 使用 ${uses}件`;
+  const wins = rows.filter((r) => r.type === 'lotteryWin').length;
+  if (wishLogCountEl) wishLogCountEl.textContent = `交換 ${buys}件 ／ 宝くじ ${wins}件 ／ 使用 ${uses}件`;
   if (!rows.length) { wishLogListEl.innerHTML = 'まだ履歴はありません。'; return; }
   const designById = new Map(ALL_CARD_DESIGNS.map((d) => [d.id, d]));
   const table = document.createElement('table');
@@ -932,7 +935,9 @@ function renderWishLog(rows) {
       <td style="white-space:nowrap; max-width:140px; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(name)}">
         <span class="admin-user-link" data-omikuji-id="${escapeHtml(r.userId)}" style="cursor:pointer; color:#2a6fdb; text-decoration:underline;">${escapeHtml(name)}</span>
       </td>
-      <td style="white-space:nowrap;">${isUse ? '使用' : `交換（${-(r.amount || 0)}UP）`}</td>
+      <td style="white-space:nowrap;">${isUse ? '使用'
+        : r.type === 'lotteryWin' ? `宝くじ ${escapeHtml(String(r.meta?.drawId || '').replace(/-/g, '/'))} ${escapeHtml(String(r.meta?.tier ?? ''))}等（${r.meta?.crystals}個）`
+        : `交換（${-(r.amount || 0)}UP）`}</td>
       <td style="white-space:nowrap;">${backCell}</td>
     `;
     tbody.appendChild(tr);
