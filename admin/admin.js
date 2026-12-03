@@ -882,6 +882,15 @@ const wishLogListEl = document.getElementById('wish-log-list');
 const wishLogCountEl = document.getElementById('wish-log-count');
 let wishLogLoaded = false;
 let latestWishLogRows = [];
+// 2026-12-04: すべて / 交換(宝くじの当選も含む=入手) / 使用 のタブで切り替える(読み直しはしない)
+let wishLogTab = 'all';
+document.querySelectorAll('.wish-tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    wishLogTab = btn.dataset.wishTab;
+    document.querySelectorAll('.wish-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    renderWishLog(latestWishLogRows);
+  });
+});
 document.getElementById('reload-wish-log-btn')?.addEventListener('click', loadWishLog);
 document.getElementById('wish-log-details')?.addEventListener('toggle', function onToggle() {
   if (this.open && !wishLogLoaded) { wishLogLoaded = true; loadWishLog(); }
@@ -915,6 +924,8 @@ function renderWishLog(rows) {
   const uses = rows.filter((r) => r.type === 'wishCrystalUse').length;
   const wins = rows.filter((r) => r.type === 'lotteryWin').length;
   if (wishLogCountEl) wishLogCountEl.textContent = `交換 ${buys}件 ／ 宝くじ ${wins}件 ／ 使用 ${uses}件`;
+  rows = rows.filter((r) => wishLogTab === 'all'
+    || (wishLogTab === 'use' ? r.type === 'wishCrystalUse' : r.type !== 'wishCrystalUse'));
   if (!rows.length) { wishLogListEl.innerHTML = 'まだ履歴はありません。'; return; }
   const designById = new Map(ALL_CARD_DESIGNS.map((d) => [d.id, d]));
   const table = document.createElement('table');

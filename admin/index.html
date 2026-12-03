@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <title>管理画面 - アカウント管理</title>
-  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../style.css?v=20261204">
   <link rel="icon" href="https://cdn.jsdelivr.net/gh/uko05/99_SharedImage@main/00_common/favicon_io/favicon.ico" type="image/x-icon">
 </head>
 <body>
@@ -222,6 +222,11 @@
       <div style="margin-top:14px;">
         <p class="section-desc">うーこポイント交換所で願いの結晶を交換した人・UP宝くじの当選でもらった人と、おみくじで願いの結晶を使ってどの裏面を手に入れたかの履歴です（新しい順、最大500件）。名前を押すとその人の編集画面を開きます。</p>
         <button id="reload-wish-log-btn" class="secondary-btn" style="margin-bottom:10px;">再読み込み</button>
+        <div class="admin-tab-bar" id="wish-log-tabs" style="margin-bottom:10px;">
+          <button type="button" class="wish-tab-btn active" data-wish-tab="all">すべて</button>
+          <button type="button" class="wish-tab-btn" data-wish-tab="buy">交換</button>
+          <button type="button" class="wish-tab-btn" data-wish-tab="use">使用</button>
+        </div>
         <div id="wish-log-count" class="section-desc" style="margin:0 0 6px;"></div>
         <div style="overflow-x:auto;">
           <div id="wish-log-list"></div>
@@ -505,9 +510,9 @@
   <img id="admin-lightbox-img" src="" alt="" style="max-width:90vw; max-height:90vh; border-radius:8px;">
 </div>
 
-<span id="site-version" class="site-version">v1.24</span>
+<span id="site-version" class="site-version">v1.25</span>
 
-<script type="module" src="admin.js?v=47"></script>
+<script type="module" src="admin.js?v=48"></script>
 <script src="https://uko05.github.io/TopPage00/shared/sidebar.js"></script>
 </body>
 </html>

@@ -325,7 +325,7 @@ table.user-table th { background: var(--surface2); }
   border-bottom: 2px solid var(--border);
   margin-bottom: 16px;
 }
-.admin-tab-btn {
+.admin-tab-btn, .wish-tab-btn {
   flex: none;
   background: none;
   border: none;
@@ -337,8 +337,8 @@ table.user-table th { background: var(--surface2); }
   font-size: 0.85rem;
   padding: 9px 14px;
 }
-.admin-tab-btn:hover { color: var(--text); }
-.admin-tab-btn.active {
+.admin-tab-btn:hover, .wish-tab-btn:hover { color: var(--text); }
+.admin-tab-btn.active, .wish-tab-btn.active {
   color: var(--text);
   font-weight: bold;
   border-bottom-color: var(--accent);
