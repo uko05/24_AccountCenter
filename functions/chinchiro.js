@@ -95,8 +95,10 @@ async function whoAmI(req) {
   if (!oid) throw new HttpsError('failed-precondition', 'no omikuji link');
   return { uid, oid };
 }
+// 試し期間に、管理者でなくても遊べるアカウント(スマホ確認用の ahahato。2026-12-06)
+const CHINCHIRO_TESTERS = ['u_0c5fc1061f87a323d4e092e90ae5dc14'];
 async function assertAllowed(oid) {
-  if (CHINCHIRO_PUBLIC) return;
+  if (CHINCHIRO_PUBLIC || CHINCHIRO_TESTERS.includes(oid)) return;
   const r = await db().collection('sharedUserRoles').doc(oid).get();
   if (!(r.exists && r.data().role === 'admin')) throw new HttpsError('permission-denied', 'not open yet');
 }
