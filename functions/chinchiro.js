@@ -29,6 +29,8 @@ const REGION = 'asia-northeast1';
 const TABLES = { 10: { rate: 10, line: 100, fee: 5 }, 100: { rate: 100, line: 1000, fee: 50 } };
 const PENALTY_X = 3;
 const ABANDON_MS = 60 * 60 * 1000;
+// 計算の力: 2GiB にすると CPU が1つ分になり、512MiB(CPU 1/3)より約3倍速い。2026-12-05〜1週間ためして様子を見る(費用は無料の範囲の見込み)
+const CALL_MEMORY = '2GiB';
 const GAMES = 'chinchiroGames';
 const META = 'chinchiroMeta';
 // 席の向き(どんぶりから見た席の方向)の既定。画面から送られた向きがおかしい時に使う。0=あなた(手前) 1=右 2=奥 3=左
@@ -205,7 +207,7 @@ function autoFinish(E, st, rnd) {
 // ===== 窓口 =====
 // 開始(または途中から再開)。data: { rate: 10|100, seatDirs: [{x,z}×4] }
 // data.resumeOnly: true なら、途中のゲームがあれば続きを返し、なければ { none: true }(ページを開いた時に使う。読み2)
-exports.chinchiroStart = onCall({ region: REGION, timeoutSeconds: 60, memory: '512MiB' }, async (req) => {
+exports.chinchiroStart = onCall({ region: REGION, timeoutSeconds: 60, memory: CALL_MEMORY }, async (req) => {
   const E = await engine();
   const { uid, oid } = await whoAmI(req);
   const gameRef = db().collection(GAMES).doc(oid);
@@ -253,7 +255,7 @@ exports.chinchiroStart = onCall({ region: REGION, timeoutSeconds: 60, memory: '5
 });
 
 // 振る。data: { token, hx, hz, sx, sz, dx, dz, power }
-exports.chinchiroThrow = onCall({ region: REGION, timeoutSeconds: 60, memory: '512MiB' }, async (req) => {
+exports.chinchiroThrow = onCall({ region: REGION, timeoutSeconds: 60, memory: CALL_MEMORY }, async (req) => {
   const E = await engine();
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'login required');
@@ -278,7 +280,7 @@ exports.chinchiroThrow = onCall({ region: REGION, timeoutSeconds: 60, memory: '5
 });
 
 // 退出: 残りを自動で振って、ペナルティ込みで精算する。data: { token }
-exports.chinchiroLeave = onCall({ region: REGION, timeoutSeconds: 60, memory: '512MiB' }, async (req) => {
+exports.chinchiroLeave = onCall({ region: REGION, timeoutSeconds: 60, memory: CALL_MEMORY }, async (req) => {
   const E = await engine();
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'login required');
