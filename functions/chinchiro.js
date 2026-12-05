@@ -29,6 +29,8 @@ const REGION = 'asia-northeast1';
 const TABLES = { 10: { rate: 10, line: 100, fee: 5 }, 100: { rate: 100, line: 1000, fee: 50 } };
 const PENALTY_X = 3;
 const ABANDON_MS = 60 * 60 * 1000;
+// はじめてのボーナス(2026-12-06): 最初の3回(12局)は、あなたの振りを2回ためして良いほうの役を採用する(ルールに記載)
+const BOOST_GAMES = 3;
 // 計算の力: 2GiB にすると CPU が1つ分になり、512MiB(CPU 1/3)より約3倍速い。2026-12-05〜1週間ためして様子を見る(費用は無料の範囲の見込み)
 const CALL_MEMORY = '2GiB';
 const GAMES = 'chinchiroGames';
@@ -91,11 +93,11 @@ async function assertAllowed(oid) {
 
 // ===== 進行 =====
 // st: 途中経過。res は今の局の各席の役(まだなら null)。net は各席のこの回の勝ち負け(UP)。balance はあなたの持ちUP(入場料を引いた後)
-function newState(E, { gameId, uid, oid, table, startUp, seatDirs, monthKey, rnd }) {
+function newState(E, { gameId, uid, oid, table, startUp, seatDirs, monthKey, rnd, boost = false }) {
   return {
     v: E.ENGINE_VERSION, gameId, uid, oid, rate: table.rate, fee: table.fee, startUp, balance: startUp - table.fee,
     seatDirs, monthKey, oyaStart: Math.floor(rnd() * 4), k: 0, n: 0, tries: 0, res: [null, null, null, null],
-    net: [0, 0, 0, 0], rounds: [], busted: false, done: false, startedAt: Date.now(),
+    net: [0, 0, 0, 0], rounds: [], busted: false, done: false, startedAt: Date.now(), boost: !!boost,
   };
 }
 const handPublic = (h) => (h ? { label: h.label, kind: h.kind, rank: h.rank, mult: h.mult } : null);
@@ -124,6 +126,7 @@ function advance(E, st, input, auto, rnd) {
       if (!input) return ev;   // あなたの番: 画面からの振りを待つ
       const inp = cleanInput(E, input); input = null;
       sim = E.simulate(inp.hand, inp.dir, inp.power, rnd);
+      if (st.boost) sim = boostPick(E, st, sim, inp, rnd);
     } else {
       const a = E.autoThrow(st.seatDirs[seat], rnd, { allowSpill: seat !== 0 });
       sim = E.simulate(a.hand, a.dir, a.power, rnd, seat === 0);
@@ -137,6 +140,17 @@ function advance(E, st, input, auto, rnd) {
     if (st.n === 4) ev.push(settleRound(E, st, oya));
   }
   return ev;
+}
+
+// はじめてのボーナス: 同じ振りを少しだけずらしてもう1回ためし、役が強いほう(こぼれは弱い扱い)を採用する。
+// 見た目は採用したほうの転がり方をそのまま出すので、なぞった向き・勢いとほぼ同じに見える
+function boostPick(E, st, sim, inp, rnd) {
+  const ang = (rnd() - 0.5) * 0.12, c = Math.cos(ang), s = Math.sin(ang);
+  const dir = { x: inp.dir.x * c - inp.dir.z * s, z: inp.dir.x * s + inp.dir.z * c };
+  const power = Math.max(0, Math.min(1, inp.power + (rnd() - 0.5) * 0.06));
+  const alt = E.simulate(inp.hand, dir, power, rnd);
+  const score = (x) => E.judge(x.faces, x.out.some(Boolean)).rank;
+  return score(alt) > score(sim) ? alt : sim;
 }
 
 // 局の精算: 子それぞれと親。あなたの持ちUPが足りなければ、払える分だけ払って退場
@@ -164,7 +178,7 @@ function settleRound(E, st, oya) {
 function publicState(st) {
   const oya = (st.oyaStart + Math.min(st.k, 3)) % 4;
   return {
-    gameId: st.gameId, rate: st.rate, fee: st.fee, k: st.k, oya, n: st.n, tries: st.tries,
+    gameId: st.gameId, rate: st.rate, fee: st.fee, k: st.k, oya, n: st.n, tries: st.tries, boost: !!st.boost,
     res: st.res.map(handPublic), net: st.net, balance: st.balance, startUp: st.startUp, done: st.done, busted: st.busted,
   };
 }
@@ -243,7 +257,8 @@ exports.chinchiroStart = onCall({ region: REGION, timeoutSeconds: 60, memory: CA
   const dirs = Array.isArray(req.data?.seatDirs) && req.data.seatDirs.length === 4
     ? req.data.seatDirs.map((d, i) => { const x = Number(d?.x), z = Number(d?.z), l = Math.hypot(x, z); return l > 0.1 ? { x: x / l, z: z / l } : DEFAULT_DIRS[i]; })
     : DEFAULT_DIRS;
-  const st = newState(E, { gameId: 'cc_' + crypto.randomBytes(8).toString('hex'), uid, oid, table, startUp: up, seatDirs: dirs, monthKey: user.chinchiro?.monthKey || null, rnd: Math.random });
+  const st = newState(E, { gameId: 'cc_' + crypto.randomBytes(8).toString('hex'), uid, oid, table, startUp: up, seatDirs: dirs, monthKey: user.chinchiro?.monthKey || null, rnd: Math.random,
+    boost: (Number(user.chinchiro?.games) || 0) < BOOST_GAMES });
   const events = advance(E, st, null, false, Math.random);   // あなたの番の前のCPUの振り
   const batch = db().batch();
   batch.create(gameRef, { st, oid, updatedAt: FV.serverTimestamp() });
@@ -337,4 +352,4 @@ exports.chinchiroRanking = onSchedule({ schedule: '0 */4 * * *', timeZone: 'Asia
 exports.buildChinchiroRanking = buildRanking;   // 手で作り直す用
 
 // テストから使う
-exports._test = { advance, settleRound, publicState, newState, cleanInput, monthKeyOf, TABLES, PENALTY_X, engine };
+exports._test = { boostPick, advance, settleRound, publicState, newState, cleanInput, monthKeyOf, TABLES, PENALTY_X, engine };
