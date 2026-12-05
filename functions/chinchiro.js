@@ -116,7 +116,8 @@ function advance(E, st, input, auto, rnd) {
   const ev = [];
   while (!st.done) {
     const oya = (st.oyaStart + st.k) % 4;
-    if (st.n === 0 && st.tries === 0 && st.res.every((r) => r == null)) ev.push({ t: 'oya', k: st.k, seat: oya });
+    // 局の始めに1回だけ「親」の知らせ。あなたが親の時は、知らせのあとに振りを待つので、振った後の呼び出しで2回目を出さない(2026-12-05)
+    if (st.oyaShownK !== st.k) { st.oyaShownK = st.k; ev.push({ t: 'oya', k: st.k, seat: oya }); }
     const seat = (oya + st.n) % 4;
     let sim;
     if (seat === 0 && !auto) {
