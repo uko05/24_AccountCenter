@@ -26,7 +26,8 @@ const crypto = require('crypto');
 
 const CHINCHIRO_PUBLIC = false;
 const REGION = 'asia-northeast1';
-const TABLES = { 10: { rate: 10, line: 100, fee: 5 }, 100: { rate: 100, line: 1000, fee: 50 } };
+// 入場料は 2026-12-06 になし(0)にした。0の時は持ちUPの書き込みと入場料の記録をしない
+const TABLES = { 10: { rate: 10, line: 100, fee: 0 }, 100: { rate: 100, line: 1000, fee: 0 } };
 const PENALTY_X = 3;
 const ABANDON_MS = 60 * 60 * 1000;
 // はじめてのボーナス(2026-12-06): 最初の3回(12局)は、あなたの振りを2回ためして良いほうの役を採用する(ルールに記載)
@@ -262,10 +263,12 @@ exports.chinchiroStart = onCall({ region: REGION, timeoutSeconds: 60, memory: CA
   const events = advance(E, st, null, false, Math.random);   // あなたの番の前のCPUの振り
   const batch = db().batch();
   batch.create(gameRef, { st, oid, updatedAt: FV.serverTimestamp() });
-  batch.update(userRef, { ukoPoints: FV.increment(-table.fee) });
-  batch.set(db().collection('ukoPointsLog').doc(), {
-    userId: oid, amount: -table.fee, type: 'chinchiroFee', meta: { rate: table.rate, gameId: st.gameId }, createdAt: FV.serverTimestamp(),
-  });
+  if (table.fee > 0) {
+    batch.update(userRef, { ukoPoints: FV.increment(-table.fee) });
+    batch.set(db().collection('ukoPointsLog').doc(), {
+      userId: oid, amount: -table.fee, type: 'chinchiroFee', meta: { rate: table.rate, gameId: st.gameId }, createdAt: FV.serverTimestamp(),
+    });
+  }
   const results = await batch.commit();
   return { resume: false, state: publicState(st), token: await makeToken(st, results[0].writeTime), events, name: user.name || '' };
 });
