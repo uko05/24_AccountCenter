@@ -111,7 +111,10 @@ function cleanInput(E, inp) {
   const hx = Math.max(-lim, Math.min(lim, num(inp?.hx))), hz = Math.max(-lim, Math.min(lim, num(inp?.hz)));
   let sx = num(inp?.sx, 1), sz = num(inp?.sz, 0), sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
   let dx = num(inp?.dx, 0), dz = num(inp?.dz, -1), dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-  const power = Math.max(0, Math.min(1, num(inp?.power, 0.4)));
+  // 2026-12-06: 人の振りはCPUよりこぼれやすく不利だった(勢い0.5超で急にこぼれる)。
+  // 0.45 を超えた分は効き目を0.35倍にして、黄色の範囲ではほぼこぼれず、真っ赤まで引いた時だけこぼれやすくする
+  const raw = Math.max(0, Math.min(1, num(inp?.power, 0.4)));
+  const power = raw <= 0.45 ? raw : 0.45 + (raw - 0.45) * 0.35;
   return { hand: { x: hx, z: hz, sx, sz }, dir: { x: dx, z: dz }, power };
 }
 
