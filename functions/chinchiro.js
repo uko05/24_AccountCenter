@@ -332,7 +332,8 @@ async function buildRanking() {
     all: all.docs.map((d) => row(d, 'all')), month: month.docs.map((d) => row(d, 'month')), monthKey: mk, updatedAt: FV.serverTimestamp(),
   });
 }
-exports.chinchiroRanking = onSchedule({ schedule: 'every 4 hours', region: REGION, timeoutSeconds: 120 }, buildRanking);
+// 日本時間の 0・4・8・12・16・20時ちょうど(2026-12-05。'every 4 hours' だとデプロイした時刻から数えるので中途半端だった)
+exports.chinchiroRanking = onSchedule({ schedule: '0 */4 * * *', timeZone: 'Asia/Tokyo', region: REGION, timeoutSeconds: 120 }, buildRanking);
 exports.buildChinchiroRanking = buildRanking;   // 手で作り直す用
 
 // テストから使う
