@@ -6,7 +6,7 @@ import {
 import {
   doc, setDoc, addDoc, updateDoc, deleteDoc, deleteField, collection, collectionGroup, query, where, orderBy, limit, serverTimestamp, Timestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { getDoc, getDocs, getCountFromServer } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getDoc, getDocs, getCountFromServer, getAggregateFromServer, sum } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 // 一覧は件数無制限で全件取得し、表示だけこの件数単位でページ分割する
 // (1ページに全件出すと縦に長くなりすぎるため)。
@@ -979,6 +979,9 @@ const UP_LOG_TYPE_LABELS = {
   adminPenalty: '管理者による差し引き', // サブアカウント対応などで管理者が減らした分(2026-10-10追加、金額はマイナス)
   wishCrystalBuy: '願いの結晶の交換', // UP交換所で願いの結晶を交換(2026-11-01追加、金額はマイナス)
   wishCrystalUse: '願いの結晶の使用', // 願いの結晶で裏面を入手(2026-11-01追加、金額は0)
+  chinchiroFee: 'チンチロ入場料', // UPチンチロ(2026-12-06追加、金額はマイナス。UP取得履歴では最初はチェックを外して表示しない)
+  chinchiroResult: 'チンチロ勝ち負け',
+  chinchiroPenalty: 'チンチロ途中退出',
 };
 const upLogTypeFilterEls = Object.fromEntries(
   Object.keys(UP_LOG_TYPE_LABELS).map((type) => [type, document.getElementById(`up-log-history-filter-${type}`)])
@@ -1028,6 +1031,7 @@ function upLogDetailText(d) {
   const meta = d.meta || {};
   if (d.type === 'missionClaim') return meta.claimKey || '';
   if (d.type === 'adminPenalty') return meta.reason || '';
+  if (d.type && d.type.startsWith('chinchiro')) return meta.rate ? `${meta.rate}UP卓` : '';
   return meta.itemName || meta.itemId || '';
 }
 
@@ -2782,4 +2786,123 @@ async function loadConnectPairs() {
     console.error('[admin] connect pairs load failed', e);
     connectPairListEl.innerHTML = '読み込みに失敗しました。';
   }
+}
+
+
+// ===== UPチンチロ(2026-12-06追加) =====
+// 人ごと: omikujiUsers の chinchiro(勝ち負け・回数・今月)を勝ち負けの順に読む(読み取り＝遊んだ人数)。
+// 全体の入場料・ペナルティ・勝ち負けの合計は集計(sum)で数える(1,000件ごとに1読み取り)。
+// 履歴: ukoPointsLog を種類で絞って新しい順に300件(索引 type+createdAt)。開いたときだけ読む。
+const CHIN_TYPES = ['chinchiroFee', 'chinchiroResult', 'chinchiroPenalty'];
+const CHIN_LOG_LIMIT = 300;
+const chinListEl = document.getElementById('chinchiro-list');
+const chinSummaryEl = document.getElementById('chinchiro-summary');
+let chinLoaded = false;
+let chinTab = 'users';
+let chinUsers = [];
+let chinLogs = null;   // 履歴タブを初めて開いた時に読む
+document.querySelectorAll('.chin-tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    chinTab = btn.dataset.chinTab;
+    document.querySelectorAll('.chin-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    if (chinTab === 'log' && !chinLogs) loadChinchiroLogs(); else renderChinchiro();
+  });
+});
+document.getElementById('reload-chinchiro-btn')?.addEventListener('click', () => { chinLogs = null; loadChinchiro(); });
+document.getElementById('chinchiro-details')?.addEventListener('toggle', function onToggle() {
+  if (this.open && !chinLoaded) { chinLoaded = true; loadChinchiro(); }
+});
+
+const fmtUp = (n) => `${n > 0 ? '+' : ''}${Number(n || 0).toLocaleString()}`;
+
+async function loadChinchiro() {
+  if (!chinListEl) return;
+  chinListEl.innerHTML = '読み込み中…';
+  try {
+    const sumOf = (type) => getAggregateFromServer(
+      query(collection(db, 'ukoPointsLog'), where('type', '==', type)), { total: sum('amount') },
+    ).then((r) => r.data().total || 0);
+    const [snap, fee, result, penalty] = await Promise.all([
+      getDocs(query(collection(db, 'omikujiUsers'), orderBy('chinchiro.net', 'desc'))),
+      sumOf('chinchiroFee'), sumOf('chinchiroResult'), sumOf('chinchiroPenalty'),
+    ]);
+    const mk = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7);
+    chinUsers = snap.docs.map((d) => {
+      const u = d.data(); const c = u.chinchiro || {};
+      return {
+        id: d.id, name: u.name || d.id, up: u.ukoPoints || 0,
+        net: c.net || 0, games: c.games || 0,
+        month: c.monthKey === mk ? (c.monthNet || 0) : 0,
+        lastMs: c.lastPlayedAt?.toMillis?.() ?? 0,
+      };
+    });
+    const games = chinUsers.reduce((a, u) => a + u.games, 0);
+    const playedMonth = chinUsers.filter((u) => u.lastMs && new Date(u.lastMs + 9 * 3600e3).toISOString().slice(0, 7) === mk).length;
+    if (chinSummaryEl) {
+      chinSummaryEl.innerHTML = `遊んだ人 <b>${chinUsers.length}</b>人（今月 ${playedMonth}人） ／ 遊ばれた回数 <b>${games.toLocaleString()}</b>回<br>`
+        + `入場料で減ったUP <b>${(-fee).toLocaleString()}</b> ／ 途中退出のペナルティで減ったUP <b>${(-penalty).toLocaleString()}</b> ／ 全員の勝ち負けの合計 <b>${fmtUp(result)}</b>（CPUとの勝負なので0の近くになるはず）<br>`
+        + `UPが減った合計（入場料＋ペナルティ＋勝ち負け） <b>${(-(fee + penalty + result)).toLocaleString()}</b>`;
+    }
+    if (chinTab === 'log') await loadChinchiroLogs(); else renderChinchiro();
+  } catch (e) {
+    console.error('[admin] chinchiro load failed', e);
+    chinListEl.innerHTML = '読み込みに失敗しました。';
+  }
+}
+
+async function loadChinchiroLogs() {
+  chinListEl.innerHTML = '読み込み中…';
+  try {
+    const snap = await getDocs(query(
+      collection(db, 'ukoPointsLog'), where('type', 'in', CHIN_TYPES), orderBy('createdAt', 'desc'), limit(CHIN_LOG_LIMIT),
+    ));
+    chinLogs = snap.docs.map((d) => { const r = d.data(); return { ...r, createdAtMs: r.createdAt?.toMillis?.() ?? 0 }; });
+    renderChinchiro();
+    resolveOmikujiNames(chinLogs.map((r) => r.userId), renderChinchiro);
+  } catch (e) {
+    console.error('[admin] chinchiro log load failed', e);
+    chinListEl.innerHTML = '読み込みに失敗しました。';
+  }
+}
+
+function renderChinchiro() {
+  if (!chinListEl) return;
+  const nameCell = (id, name) => `<td style="white-space:nowrap; max-width:140px; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(name)}">
+    <span class="admin-user-link" data-omikuji-id="${escapeHtml(id)}" style="cursor:pointer; color:#2a6fdb; text-decoration:underline;">${escapeHtml(name)}</span></td>`;
+  const color = (n) => (n > 0 ? 'color:#1a8a3a;' : n < 0 ? 'color:#c0392b;' : '');
+  const table = document.createElement('table');
+  table.className = 'user-table';
+  if (chinTab === 'users') {
+    if (!chinUsers.length) { chinListEl.innerHTML = 'まだ遊んだ人はいません。'; return; }
+    table.innerHTML = '<thead><tr><th>順位</th><th>名前</th><th>勝ち負け(累計)</th><th>今月</th><th>回数</th><th>持ちUP</th><th>最後に遊んだ日時</th></tr></thead><tbody></tbody>';
+    const tb = table.querySelector('tbody');
+    chinUsers.forEach((u, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${i + 1}</td>${nameCell(u.id, u.name)}
+        <td style="text-align:right; ${color(u.net)}">${fmtUp(u.net)}</td>
+        <td style="text-align:right; ${color(u.month)}">${fmtUp(u.month)}</td>
+        <td style="text-align:right;">${u.games.toLocaleString()}</td>
+        <td style="text-align:right;">${u.up.toLocaleString()}</td>
+        <td style="white-space:nowrap;">${u.lastMs ? escapeHtml(fmtTimestamp(u.lastMs)) : ''}</td>`;
+      tb.appendChild(tr);
+    });
+  } else {
+    const rows = chinLogs || [];
+    if (!rows.length) { chinListEl.innerHTML = 'まだ履歴はありません。'; return; }
+    table.innerHTML = '<thead><tr><th>日時</th><th>名前</th><th>種類</th><th>卓</th><th>UP</th></tr></thead><tbody></tbody>';
+    const tb = table.querySelector('tbody');
+    rows.forEach((r) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td style="white-space:nowrap;">${escapeHtml(fmtTimestamp(r.createdAtMs))}</td>${nameCell(r.userId, lookupOmikujiName(r.userId))}
+        <td style="white-space:nowrap;">${escapeHtml(UP_LOG_TYPE_LABELS[r.type] || r.type)}</td>
+        <td style="white-space:nowrap;">${r.meta?.rate ? `${r.meta.rate}UP卓` : ''}</td>
+        <td style="text-align:right; ${color(r.amount)}">${fmtUp(r.amount)}</td>`;
+      tb.appendChild(tr);
+    });
+  }
+  table.querySelectorAll('[data-omikuji-id]').forEach((el) => {
+    el.addEventListener('click', () => openEditorByOmikujiId(el.dataset.omikujiId));
+  });
+  chinListEl.innerHTML = '';
+  chinListEl.appendChild(table);
 }

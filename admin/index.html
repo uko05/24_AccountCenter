@@ -207,6 +207,9 @@
           <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.82rem;"><input type="checkbox" id="up-log-history-filter-cardSell" checked> 裏面のまとめて売却</label>
           <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.82rem;"><input type="checkbox" id="up-log-history-filter-auctionListingFee" checked> オークション出品手数料</label>
           <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.82rem;"><input type="checkbox" id="up-log-history-filter-adminPenalty" checked> 管理者による差し引き</label>
+          <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.82rem;"><input type="checkbox" id="up-log-history-filter-chinchiroFee"> チンチロ入場料</label>
+          <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.82rem;"><input type="checkbox" id="up-log-history-filter-chinchiroResult"> チンチロ勝ち負け</label>
+          <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.82rem;"><input type="checkbox" id="up-log-history-filter-chinchiroPenalty"> チンチロ途中退出</label>
         </div>
         <div id="up-log-history-count" class="section-desc" style="margin:0 0 6px;"></div>
         <div style="overflow-x:auto;">
@@ -230,6 +233,24 @@
         <div id="wish-log-count" class="section-desc" style="margin:0 0 6px;"></div>
         <div style="overflow-x:auto;">
           <div id="wish-log-list"></div>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section class="section" id="chinchiro-section">
+    <details id="chinchiro-details">
+      <summary style="cursor:pointer; color:var(--gold); font-size:0.82rem; letter-spacing:0.15em; font-weight:bold;">UPチンチロ</summary>
+      <div style="margin-top:14px;">
+        <p class="section-desc">UPチンチロ（28_UpChinchiro）の遊ばれ方です。「人ごと」は遊んだことのある全員の成績（勝ち負けは入場料を入れず、途中退出のペナルティは入れた値＝ランキングと同じ）、「履歴」は入場料・勝ち負け・ペナルティの記録の新しい順（最大300件）です。名前を押すとその人の編集画面を開きます。</p>
+        <button id="reload-chinchiro-btn" class="secondary-btn" style="margin-bottom:10px;">再読み込み</button>
+        <div id="chinchiro-summary" class="section-desc" style="margin:0 0 10px; line-height:1.8;"></div>
+        <div class="admin-tab-bar" style="margin-bottom:10px;">
+          <button type="button" class="wish-tab-btn chin-tab-btn active" data-chin-tab="users">人ごと</button>
+          <button type="button" class="wish-tab-btn chin-tab-btn" data-chin-tab="log">履歴</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <div id="chinchiro-list"></div>
         </div>
       </div>
     </details>
@@ -510,9 +531,9 @@
   <img id="admin-lightbox-img" src="" alt="" style="max-width:90vw; max-height:90vh; border-radius:8px;">
 </div>
 
-<span id="site-version" class="site-version">v1.25</span>
+<span id="site-version" class="site-version">v1.26</span>
 
-<script type="module" src="admin.js?v=48"></script>
+<script type="module" src="admin.js?v=49"></script>
 <script src="https://uko05.github.io/TopPage00/shared/sidebar.js"></script>
 </body>
 </html>
