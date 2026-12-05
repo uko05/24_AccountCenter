@@ -982,6 +982,7 @@ const UP_LOG_TYPE_LABELS = {
   chinchiroFee: 'チンチロ入場料', // UPチンチロ(2026-12-06追加、金額はマイナス。UP取得履歴では最初はチェックを外して表示しない)
   chinchiroResult: 'チンチロ勝ち負け',
   chinchiroPenalty: 'チンチロ途中退出',
+  chinchiroItemBuy: 'チンチロの品の交換', // UP交換所のカスタムレート・オート・排出率アップ(2026-12-06追加、金額はマイナス)
 };
 const upLogTypeFilterEls = Object.fromEntries(
   Object.keys(UP_LOG_TYPE_LABELS).map((type) => [type, document.getElementById(`up-log-history-filter-${type}`)])

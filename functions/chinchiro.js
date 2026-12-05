@@ -24,16 +24,16 @@ const { onSchedule } = require('firebase-functions/v2/scheduler');
 const admin = require('firebase-admin');
 const crypto = require('crypto');
 
-const CHINCHIRO_PUBLIC = false;
+const CHINCHIRO_PUBLIC = true;   // 2026-12-06 公開
 const REGION = 'asia-northeast1';
 // 入場料は 2026-12-06 になし(0)にした。0の時は持ちUPの書き込みと入場料の記録をしない
 const TABLES = { 10: { rate: 10, line: 100, fee: 0 }, 100: { rate: 100, line: 1000, fee: 0 } };
-// カスタムレート(2026-12-06): UP交換所で解放(omikujiUsers.chinchiro.customRate=true)した人だけ、200〜500(100刻み)。
+// カスタムレート(2026-12-06): UP交換所で解放(omikujiUsers.sitePerks.chinchiro.customRate=true)した人だけ、200〜500(100刻み)。
 // 入場ラインはレート×10。はじめてのボーナス・排出率アップは効かない
 const CUSTOM_RATES = [200, 300, 400, 500];
 function tableFor(rate, user) {
   if (TABLES[rate]) return TABLES[rate];
-  if (CUSTOM_RATES.includes(rate) && user.chinchiro?.customRate === true) return { rate, line: rate * 10, fee: 0, custom: true };
+  if (CUSTOM_RATES.includes(rate) && user.sitePerks?.chinchiro?.customRate === true) return { rate, line: rate * 10, fee: 0, custom: true };
   return null;
 }
 const PENALTY_X = 3;
@@ -96,7 +96,7 @@ async function whoAmI(req) {
   return { uid, oid };
 }
 // 試し期間に、管理者でなくても遊べるアカウント(スマホ確認用の ahahato。2026-12-06)
-const CHINCHIRO_TESTERS = ['u_0c5fc1061f87a323d4e092e90ae5dc14'];
+const CHINCHIRO_TESTERS = [];   // 2026-12-06 公開したので空に
 async function assertAllowed(oid) {
   if (CHINCHIRO_PUBLIC || CHINCHIRO_TESTERS.includes(oid)) return;
   const r = await db().collection('sharedUserRoles').doc(oid).get();
@@ -138,12 +138,19 @@ function advance(E, st, input, auto, rnd) {
     const seat = (oya + st.n) % 4;
     let sim;
     if (seat === 0 && !auto) {
-      if (!input) return ev;   // あなたの番: 画面からの振りを待つ
-      const inp = cleanInput(E, input); input = null;
-      sim = E.simulate(inp.hand, inp.dir, inp.power, rnd);
-      if (st.boost) sim = boostPick(E, st, sim, inp, rnd);
+      if (!input) return ev;   // あなたの番: 画面からの振りを待つ(オートモードでも、1回ごとに画面から呼んでもらう)
+      const given = input; input = null;
+      if (st.autoPlay) {   // オートモード(UP交換所): あなたの代わりにCPUと同じ振り(こぼれあり)
+        const a = E.autoThrow(st.seatDirs[0], rnd, { allowSpill: true });
+        sim = E.simulate(a.hand, a.dir, a.power, rnd);
+        if (st.boost) sim = boostPick(E, st, sim, a, rnd);
+      } else {
+        const inp = cleanInput(E, given);
+        sim = E.simulate(inp.hand, inp.dir, inp.power, rnd);
+        if (st.boost) sim = boostPick(E, st, sim, inp, rnd);
+      }
     } else {
-      const a = E.autoThrow(st.seatDirs[seat], rnd, { allowSpill: seat !== 0 });
+      const a = E.autoThrow(st.seatDirs[seat], rnd, { allowSpill: seat !== 0 });   // 退出・放置の自動は、あなたの席はこぼさない
       sim = E.simulate(a.hand, a.dir, a.power, rnd, seat === 0);
     }
     st.tries += 1;
@@ -193,7 +200,7 @@ function settleRound(E, st, oya) {
 function publicState(st) {
   const oya = (st.oyaStart + Math.min(st.k, 3)) % 4;
   return {
-    gameId: st.gameId, rate: st.rate, fee: st.fee, k: st.k, oya, n: st.n, tries: st.tries,
+    gameId: st.gameId, rate: st.rate, fee: st.fee, k: st.k, oya, n: st.n, tries: st.tries, auto: !!st.autoPlay,
     res: st.res.map(handPublic), net: st.net, balance: st.balance, startUp: st.startUp, done: st.done, busted: st.busted,
   };
 }
@@ -272,11 +279,23 @@ exports.chinchiroStart = onCall({ region: REGION, timeoutSeconds: 60, memory: CA
   const dirs = Array.isArray(req.data?.seatDirs) && req.data.seatDirs.length === 4
     ? req.data.seatDirs.map((d, i) => { const x = Number(d?.x), z = Number(d?.z), l = Math.hypot(x, z); return l > 0.1 ? { x: x / l, z: z / l } : DEFAULT_DIRS[i]; })
     : DEFAULT_DIRS;
+  // UP交換所の品(sitePerks.chinchiro): オートモードの残り試合・排出率アップの残り試合(10UP卓/100UP卓)
+  const perks = user.sitePerks?.chinchiro || {};
+  const wantAuto = req.data?.auto === true;
+  if (wantAuto && !((Number(perks.autoGames) || 0) > 0)) throw new HttpsError('failed-precondition', 'no auto games');
+  const beginner = !table.custom && (Number(user.chinchiro?.games) || 0) < BOOST_GAMES;   // はじめてのボーナス(画面には出さない)
+  const boostKey = table.rate === 10 ? 'boost10' : table.rate === 100 ? 'boost100' : null;
+  const bought = !beginner && !!boostKey && (Number(perks[boostKey]) || 0) > 0;           // 買った排出率アップ(はじめての間は減らさない)
   const st = newState(E, { gameId: 'cc_' + crypto.randomBytes(8).toString('hex'), uid, oid, table, startUp: up, seatDirs: dirs, monthKey: user.chinchiro?.monthKey || null, rnd: Math.random,
-    boost: !table.custom && (Number(user.chinchiro?.games) || 0) < BOOST_GAMES });
-  const events = advance(E, st, null, false, Math.random);   // あなたの番の前のCPUの振り
+    boost: beginner || bought });
+  if (wantAuto) st.autoPlay = true;
   const batch = db().batch();
+  const perkUpd = {};
+  if (bought) perkUpd[`sitePerks.chinchiro.${boostKey}`] = FV.increment(-1);
+  if (wantAuto) perkUpd['sitePerks.chinchiro.autoGames'] = FV.increment(-1);
+  const events = advance(E, st, null, false, Math.random);   // あなたの番の前のCPUの振り
   batch.create(gameRef, { st, oid, updatedAt: FV.serverTimestamp() });
+  if (Object.keys(perkUpd).length) batch.update(userRef, perkUpd);
   if (table.fee > 0) {
     batch.update(userRef, { ukoPoints: FV.increment(-table.fee) });
     batch.set(db().collection('ukoPointsLog').doc(), {
