@@ -1,6 +1,22 @@
 {
   "indexes": [
     {
+      "collectionGroup": "omikujiUsers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "chinchiro.monthKey", "order": "ASCENDING" },
+        { "fieldPath": "chinchiro.monthNet", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "omikujiUsers",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "chinchiro.monthKey", "order": "ASCENDING" },
+        { "fieldPath": "chinchiro.monthNet", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "omikujiLikeNotifications",
       "queryScope": "COLLECTION",
       "fields": [

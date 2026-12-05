@@ -176,6 +176,16 @@ service cloud.firestore {
       allow write: if false;
     }
     // 抽選から外すアカウント(サブ垢など)。管理者だけが書く
+    // UPチンチロ(28_UpChinchiro、2026-12-05)。ゲームの途中経過と署名の鍵は Cloud Functions だけが読み書きする。
+    // ランキング(トップ5)だけ、誰でも読める。
+    match /chinchiroGames/{oid} {
+      allow read, write: if false;
+    }
+    match /chinchiroMeta/{docId} {
+      allow read: if docId == 'ranking';
+      allow write: if false;
+    }
+
     match /ukoLotteryConfig/{docId} {
       allow read: if true;
       allow write: if isAdmin();

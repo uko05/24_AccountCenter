@@ -212,3 +212,10 @@ const lottery = require('./lottery');
 exports.lotteryDraw = lottery.lotteryDraw;
 exports.lotteryTick = lottery.lotteryTick;
 
+// UPチンチロ(28_UpChinchiro)の開始・振る・退出・放置の精算・ランキング(詳細は chinchiro.js 冒頭)
+const chinchiro = require('./chinchiro');
+exports.chinchiroStart = chinchiro.chinchiroStart;
+exports.chinchiroThrow = chinchiro.chinchiroThrow;
+exports.chinchiroLeave = chinchiro.chinchiroLeave;
+exports.chinchiroSweep = chinchiro.chinchiroSweep;
+exports.chinchiroRanking = chinchiro.chinchiroRanking;
