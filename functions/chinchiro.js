@@ -30,7 +30,8 @@ const REGION = 'asia-northeast1';
 const TABLES = { 10: { rate: 10, line: 100, fee: 0 }, 100: { rate: 100, line: 1000, fee: 0 } };
 const PENALTY_X = 3;
 const ABANDON_MS = 60 * 60 * 1000;
-// はじめてのボーナス(2026-12-06): 最初の3回(12局)は、あなたの振りを2回ためして良いほうの役を採用する(ルールに記載)
+// はじめてのボーナス(2026-12-06): 最初の3回(12局)は、あなたの振りを2回ためして良いほうの役を採用する。
+// 画面には絶対に出さない(ユーザーの指示)。publicState にも入れない
 const BOOST_GAMES = 3;
 // 計算の力: 2GiB にすると CPU が1つ分になり、512MiB(CPU 1/3)より約3倍速い。2026-12-05〜1週間ためして様子を見る(費用は無料の範囲の見込み)
 const CALL_MEMORY = '2GiB';
@@ -179,7 +180,7 @@ function settleRound(E, st, oya) {
 function publicState(st) {
   const oya = (st.oyaStart + Math.min(st.k, 3)) % 4;
   return {
-    gameId: st.gameId, rate: st.rate, fee: st.fee, k: st.k, oya, n: st.n, tries: st.tries, boost: !!st.boost,
+    gameId: st.gameId, rate: st.rate, fee: st.fee, k: st.k, oya, n: st.n, tries: st.tries,
     res: st.res.map(handPublic), net: st.net, balance: st.balance, startUp: st.startUp, done: st.done, busted: st.busted,
   };
 }
