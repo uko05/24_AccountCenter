@@ -28,6 +28,14 @@ const CHINCHIRO_PUBLIC = false;
 const REGION = 'asia-northeast1';
 // 入場料は 2026-12-06 になし(0)にした。0の時は持ちUPの書き込みと入場料の記録をしない
 const TABLES = { 10: { rate: 10, line: 100, fee: 0 }, 100: { rate: 100, line: 1000, fee: 0 } };
+// カスタムレート(2026-12-06): UP交換所で解放(omikujiUsers.chinchiro.customRate=true)した人だけ、200〜500(100刻み)。
+// 入場ラインはレート×10。はじめてのボーナス・排出率アップは効かない
+const CUSTOM_RATES = [200, 300, 400, 500];
+function tableFor(rate, user) {
+  if (TABLES[rate]) return TABLES[rate];
+  if (CUSTOM_RATES.includes(rate) && user.chinchiro?.customRate === true) return { rate, line: rate * 10, fee: 0, custom: true };
+  return null;
+}
 const PENALTY_X = 3;
 const ABANDON_MS = 60 * 60 * 1000;
 // はじめてのボーナス(2026-12-06): 最初の3回(12局)は、あなたの振りを2回ためして良いほうの役を採用する。
@@ -255,7 +263,7 @@ exports.chinchiroStart = onCall({ region: REGION, timeoutSeconds: 60, memory: CA
     await b.commit();
     user.ukoPoints = (user.ukoPoints || 0) + st.net[0] - penalty;
   }
-  const table = TABLES[Number(req.data?.rate)];
+  const table = tableFor(Number(req.data?.rate), user);
   if (!table) throw new HttpsError('invalid-argument', 'bad rate');
   const up = Number(user.ukoPoints) || 0;
   if (up < table.line) throw new HttpsError('failed-precondition', 'not enough UP', { need: table.line - up });
@@ -263,7 +271,7 @@ exports.chinchiroStart = onCall({ region: REGION, timeoutSeconds: 60, memory: CA
     ? req.data.seatDirs.map((d, i) => { const x = Number(d?.x), z = Number(d?.z), l = Math.hypot(x, z); return l > 0.1 ? { x: x / l, z: z / l } : DEFAULT_DIRS[i]; })
     : DEFAULT_DIRS;
   const st = newState(E, { gameId: 'cc_' + crypto.randomBytes(8).toString('hex'), uid, oid, table, startUp: up, seatDirs: dirs, monthKey: user.chinchiro?.monthKey || null, rnd: Math.random,
-    boost: (Number(user.chinchiro?.games) || 0) < BOOST_GAMES });
+    boost: !table.custom && (Number(user.chinchiro?.games) || 0) < BOOST_GAMES });
   const events = advance(E, st, null, false, Math.random);   // あなたの番の前のCPUの振り
   const batch = db().batch();
   batch.create(gameRef, { st, oid, updatedAt: FV.serverTimestamp() });
