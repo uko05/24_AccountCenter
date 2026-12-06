@@ -2822,7 +2822,7 @@ async function loadChinchiro() {
   try {
     const sumOf = (type) => getAggregateFromServer(
       query(collection(db, 'ukoPointsLog'), where('type', '==', type)), { total: sum('amount') },
-    ).then((r) => r.data().total || 0);
+    ).then((r) => r.data().total || 0).catch((e) => { console.warn('[admin] chinchiro sum failed', type, e); return null; });   // 合計が出せなくても一覧は出す
     const [snap, fee, result, penalty] = await Promise.all([
       getDocs(query(collection(db, 'omikujiUsers'), orderBy('chinchiro.net', 'desc'))),
       sumOf('chinchiroFee'), sumOf('chinchiroResult'), sumOf('chinchiroPenalty'),
@@ -2839,7 +2839,11 @@ async function loadChinchiro() {
     });
     const games = chinUsers.reduce((a, u) => a + u.games, 0);
     const playedMonth = chinUsers.filter((u) => u.lastMs && new Date(u.lastMs + 9 * 3600e3).toISOString().slice(0, 7) === mk).length;
-    if (chinSummaryEl) {
+    const n = (v) => (v == null ? '—' : (-v).toLocaleString());
+    if (chinSummaryEl && (fee == null || penalty == null || result == null)) {
+      chinSummaryEl.innerHTML = `遊んだ人 <b>${chinUsers.length}</b>人（今月 ${playedMonth}人） ／ 遊ばれた回数 <b>${games.toLocaleString()}</b>回<br>`
+        + `入場料 ${n(fee)} ／ ペナルティ ${n(penalty)} ／ 勝ち負けの合計 ${result == null ? '—' : fmtUp(result)}（合計の一部が読み込めませんでした）`;
+    } else if (chinSummaryEl) {
       chinSummaryEl.innerHTML = `遊んだ人 <b>${chinUsers.length}</b>人（今月 ${playedMonth}人） ／ 遊ばれた回数 <b>${games.toLocaleString()}</b>回<br>`
         + `入場料で減ったUP <b>${(-fee).toLocaleString()}</b> ／ 途中退出のペナルティで減ったUP <b>${(-penalty).toLocaleString()}</b> ／ 全員の勝ち負けの合計 <b>${fmtUp(result)}</b>（CPUとの勝負なので0の近くになるはず）<br>`
         + `UPが減った合計（入場料＋ペナルティ＋勝ち負け） <b>${(-(fee + penalty + result)).toLocaleString()}</b>`;
