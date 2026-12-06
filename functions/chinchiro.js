@@ -215,6 +215,8 @@ function finalizeBatch(batch, st, gameRef, ut, penalty) {
     ukoPoints: FV.increment(delta),
     'chinchiro.net': FV.increment(rankNet),
     'chinchiro.games': FV.increment(1),
+    // 卓ごとの回数(はじめてのボーナスを10UP卓・100UP卓で別々に3試合ずつ数える。2026-12-06)
+    ...(st.rate === 10 || st.rate === 100 ? { [`chinchiro.games${st.rate}`]: FV.increment(1) } : {}),
     'chinchiro.lastPlayedAt': FV.serverTimestamp(),
   };
   if (st.monthKey === mk) upd['chinchiro.monthNet'] = FV.increment(rankNet);
@@ -283,7 +285,8 @@ exports.chinchiroStart = onCall({ region: REGION, timeoutSeconds: 60, memory: CA
   const perks = user.sitePerks?.chinchiro || {};
   const wantAuto = req.data?.auto === true;
   if (wantAuto && !((Number(perks.autoGames) || 0) > 0)) throw new HttpsError('failed-precondition', 'no auto games');
-  const beginner = !table.custom && (Number(user.chinchiro?.games) || 0) < BOOST_GAMES;   // はじめてのボーナス(画面には出さない)
+  // はじめてのボーナス(画面には出さない): 10UP卓・100UP卓それぞれ最初の3試合(chinchiro.games10 / games100)
+  const beginner = !table.custom && (Number(user.chinchiro?.[`games${table.rate}`]) || 0) < BOOST_GAMES;
   const boostKey = table.rate === 10 ? 'boost10' : table.rate === 100 ? 'boost100' : null;
   const bought = !beginner && !!boostKey && (Number(perks[boostKey]) || 0) > 0;           // 買った排出率アップ(はじめての間は減らさない)
   const st = newState(E, { gameId: 'cc_' + crypto.randomBytes(8).toString('hex'), uid, oid, table, startUp: up, seatDirs: dirs, monthKey: user.chinchiro?.monthKey || null, rnd: Math.random,
