@@ -38,6 +38,11 @@ const i18n = {
     linkModeSameTab: '同じタブで開く（画面がそのまま切り替わる）',
     linkModeSaveOk: '設定しました。',
     linkModeSaveFail: '設定に失敗しました。時間をおいて再度お試しください。',
+    feedDupeTitle: 'おみくじ：持っている裏面のフィード',
+    feedDupeDesc: 'UP交換所で交換した品のオン・オフです。オフにしても交換した品はなくならないので、いつでもまたオンにできます。',
+    feedDupeDaily: '持っている裏面もフィードに出す（1日5件まで）',
+    feedDupeMilestone: '5枚ごとに「○枚目」をフィードに出す',
+    feedDupeUntil: (d) => `（${d}まで）`,
     registerTitle: 'アカウント登録（任意）',
     authTitle: 'ログイン・アカウント登録（任意）',
     registerTabTitle: '新規登録',
@@ -97,6 +102,11 @@ const i18n = {
     linkModeSameTab: 'Open in the same tab (navigates away)',
     linkModeSaveOk: 'Saved.',
     linkModeSaveFail: 'Failed to save. Please try again later.',
+    feedDupeTitle: 'Omikuji: owned backs in the feed',
+    feedDupeDesc: 'Turn the items you redeemed at the UP Exchange on or off. Turning them off does not remove them; you can turn them back on anytime.',
+    feedDupeDaily: 'Post owned backs to the feed (up to 5 per day)',
+    feedDupeMilestone: 'Post every 5th copy ("copy #N") to the feed',
+    feedDupeUntil: (d) => `(until ${d})`,
     registerTitle: 'Register an account (optional)',
     authTitle: 'Log in / Register (optional)',
     registerTabTitle: 'Register',
@@ -268,6 +278,57 @@ linkModeRadios.forEach((radio) => {
 });
 
 loadLinkModePref();
+
+// ===== おみくじ：持っている裏面のフィード(2026-12-11) =====
+// UP交換所の品(sitePerks.omikuji.dupeFeedUntil=30日券 / dupeFeedMilestone=5枚ごと)を持っている人だけに出す。
+// オフは omikujiUsers.feedSettings.dupeDailyOff / dupeMilestoneOff(おみくじの feed.js drawGachaTransaction が読む)
+const feedDupeSection = document.getElementById('feed-dupe-section');
+const feedDupeMsg = document.getElementById('feed-dupe-msg');
+const feedDupeDaily = document.getElementById('feed-dupe-daily');
+const feedDupeMilestone = document.getElementById('feed-dupe-milestone');
+
+async function loadFeedDupePref() {
+  const uidNow = getCurrentOmikujiUid();
+  if (!uidNow || !feedDupeSection) return;
+  try {
+    const snap = await getDoc(doc(db, 'omikujiUsers', uidNow));
+    if (!snap.exists()) return;
+    const data = snap.data();
+    const perks = data.sitePerks?.omikuji || {};
+    const fs = data.feedSettings || {};
+    const untilMs = perks.dupeFeedUntil?.toMillis?.() || 0;
+    const hasDaily = untilMs > Date.now();
+    const hasMilestone = perks.dupeFeedMilestone === true;
+    document.getElementById('feed-dupe-daily-row').classList.toggle('hidden', !hasDaily);
+    document.getElementById('feed-dupe-milestone-row').classList.toggle('hidden', !hasMilestone);
+    feedDupeDaily.checked = !fs.dupeDailyOff;
+    feedDupeMilestone.checked = !fs.dupeMilestoneOff;
+    if (hasDaily) {
+      const d = new Date(untilMs);
+      document.getElementById('feed-dupe-daily-until').textContent =
+        t('feedDupeUntil')(`${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+    }
+    feedDupeSection.classList.toggle('hidden', !(hasDaily || hasMilestone));
+  } catch (e) {
+    console.error('[account] feed dupe load failed', e);
+  }
+}
+
+[[feedDupeDaily, 'dupeDailyOff'], [feedDupeMilestone, 'dupeMilestoneOff']].forEach(([box, key]) => {
+  box?.addEventListener('change', async () => {
+    const uidNow = getCurrentOmikujiUid();
+    if (!uidNow) return;
+    try {
+      await setDoc(doc(db, 'omikujiUsers', uidNow), { feedSettings: { [key]: !box.checked } }, { merge: true });
+      showMsg(feedDupeMsg, t('linkModeSaveOk'), false);
+    } catch (e) {
+      console.error('[account] feed dupe save failed', e);
+      showMsg(feedDupeMsg, t('linkModeSaveFail'), true);
+    }
+  });
+});
+
+loadFeedDupePref();
 
 // ===== ログイン・新規登録のタブ(2026-10-04、1つのグループにまとめた) =====
 document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
