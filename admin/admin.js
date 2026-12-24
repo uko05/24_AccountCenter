@@ -199,6 +199,8 @@ document.getElementById('mail-broadcast-form').addEventListener('submit', async 
   const title = titleEl.value.trim();
   const message = messageEl.value.trim();
   const gachaTickets = Math.max(0, Math.floor(Number(ticketsEl.value) || 0));
+  const wishCrystals = Math.max(0, Math.floor(Number(document.getElementById('mail-wish-crystals').value) || 0));
+  const ukoPoints = Math.max(0, Math.floor(Number(document.getElementById('mail-uko-points').value) || 0));
   const targetType = getRadioValue('mail-target-type') || 'all';
   const expireType = getRadioValue('mail-expire-type') || 'date';
 
@@ -243,13 +245,15 @@ document.getElementById('mail-broadcast-form').addEventListener('submit', async 
   // 無期限も 2099年末 の日付で保存する(2026-10-25)。おみくじ側は「期限が今より後のメール」だけを
   // 読むようにしたため(期限切れを含めて毎回50通読んでいた)。期限なし(null)だと読まれなくなる
   if (!expiresAt) expiresAt = Timestamp.fromDate(new Date(2099, 11, 31, 23, 59, 59));
-  if (!confirm(`「${title}」を${targetDesc}のメールボックスに配信します（受け取り期限：${expireDesc}）。よろしいですか？`)) return;
-
   // rewards は claimMail(feed.js)がドット区切りのフィールドパスへそのままincrementするための
-  // 汎用形式。今はガチャ券のみだが、他の付与内容が増えても項目を足すだけで対応できる。
-  const rewards = gachaTickets > 0
-    ? [{ field: 'sitePerks.omikuji.gachaTickets', amount: gachaTickets }]
-    : [];
+  // 汎用形式。2026-12-24: ガチャ券に加えて願いの結晶とUPも贈れるようにした。
+  const rewards = [];
+  const giftDesc = [];
+  if (gachaTickets > 0) { rewards.push({ field: 'sitePerks.omikuji.gachaTickets', amount: gachaTickets }); giftDesc.push(`ガチャ券${gachaTickets}枚`); }
+  if (wishCrystals > 0) { rewards.push({ field: 'sitePerks.omikuji.wishCrystals', amount: wishCrystals }); giftDesc.push(`願いの結晶${wishCrystals}個`); }
+  if (ukoPoints > 0) { rewards.push({ field: 'ukoPoints', amount: ukoPoints }); giftDesc.push(`${ukoPoints}UP`); }
+  const giftText = giftDesc.length ? `プレゼント：${giftDesc.join('・')}` : 'プレゼントなし（メッセージのみ）';
+  if (!confirm(`「${title}」を${targetDesc}のメールボックスに配信します。\n${giftText}\n受け取り期限：${expireDesc}\nよろしいですか？`)) return;
 
   try {
     await addDoc(collection(db, 'omikujiMailBroadcasts'), {
