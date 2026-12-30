@@ -983,6 +983,8 @@ const UP_LOG_TYPE_LABELS = {
   adminPenalty: '管理者による差し引き', // サブアカウント対応などで管理者が減らした分(2026-10-10追加、金額はマイナス)
   wishCrystalBuy: '願いの結晶の交換', // UP交換所で願いの結晶を交換(2026-11-01追加、金額はマイナス)
   wishCrystalUse: '願いの結晶の使用', // 願いの結晶で裏面を入手(2026-11-01追加、金額は0)
+  streakGuardBuy: '継続のお守りの交換', // UP交換所で継続のお守りを交換(2026-12-30追加、金額はマイナス)
+  streakGuardUse: '継続のお守りの使用', // おみくじの引き忘れで自動で使った(2026-12-30追加、金額は0)
   chinchiroFee: 'チンチロ入場料', // UPチンチロ(2026-12-06追加、金額はマイナス。UP取得履歴では最初はチェックを外して表示しない)
   chinchiroResult: 'チンチロ勝ち負け',
   chinchiroPenalty: 'チンチロ途中退出',
@@ -1036,6 +1038,7 @@ function upLogDetailText(d) {
   const meta = d.meta || {};
   if (d.type === 'missionClaim') return meta.claimKey || '';
   if (d.type === 'adminPenalty') return meta.reason || '';
+  if (d.type === 'streakGuardUse') return `${meta.qty || 1}個使用（${meta.from || '?'} → ${meta.to || '?'}、${meta.streak || '?'}日目）`;
   if (d.type && d.type.startsWith('chinchiro')) return meta.rate ? `${meta.rate}UP卓` : '';
   return meta.itemName || meta.itemId || '';
 }
