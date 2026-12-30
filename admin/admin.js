@@ -200,6 +200,7 @@ document.getElementById('mail-broadcast-form').addEventListener('submit', async 
   const message = messageEl.value.trim();
   const gachaTickets = Math.max(0, Math.floor(Number(ticketsEl.value) || 0));
   const wishCrystals = Math.max(0, Math.floor(Number(document.getElementById('mail-wish-crystals').value) || 0));
+  const streakGuards = Math.max(0, Math.floor(Number(document.getElementById('mail-streak-guards')?.value) || 0));
   const ukoPoints = Math.max(0, Math.floor(Number(document.getElementById('mail-uko-points').value) || 0));
   const targetType = getRadioValue('mail-target-type') || 'all';
   const expireType = getRadioValue('mail-expire-type') || 'date';
@@ -251,6 +252,8 @@ document.getElementById('mail-broadcast-form').addEventListener('submit', async 
   const giftDesc = [];
   if (gachaTickets > 0) { rewards.push({ field: 'sitePerks.omikuji.gachaTickets', amount: gachaTickets }); giftDesc.push(`ガチャ券${gachaTickets}枚`); }
   if (wishCrystals > 0) { rewards.push({ field: 'sitePerks.omikuji.wishCrystals', amount: wishCrystals }); giftDesc.push(`願いの結晶${wishCrystals}個`); }
+  // 2026-12-31: 継続のお守りも贈れるようにした(UP交換所の「3個まで」は贈り物には効かない)
+  if (streakGuards > 0) { rewards.push({ field: 'sitePerks.omikuji.streakGuards', amount: streakGuards }); giftDesc.push(`継続のお守り${streakGuards}個`); }
   if (ukoPoints > 0) { rewards.push({ field: 'ukoPoints', amount: ukoPoints }); giftDesc.push(`${ukoPoints}UP`); }
   const giftText = giftDesc.length ? `プレゼント：${giftDesc.join('・')}` : 'プレゼントなし（メッセージのみ）';
   if (!confirm(`「${title}」を${targetDesc}のメールボックスに配信します。\n${giftText}\n受け取り期限：${expireDesc}\nよろしいですか？`)) return;
@@ -962,6 +965,81 @@ function renderWishLog(rows) {
   });
   wishLogListEl.innerHTML = '';
   wishLogListEl.appendChild(table);
+}
+
+// ===== 継続のお守りの履歴(2026-12-31追加) =====
+// 願いの結晶の履歴と同じ作り。UP交換所で交換した(streakGuardBuy、08_UPoint)・
+// おみくじの引き忘れで自動で使った(streakGuardUse、14_GenshinOmikuji/streakGuard.js)を新しい順に並べる。
+// 開いたときだけ読む。
+const guardLogListEl = document.getElementById('guard-log-list');
+const guardLogCountEl = document.getElementById('guard-log-count');
+let guardLogLoaded = false;
+let latestGuardLogRows = [];
+let guardLogTab = 'all';
+document.querySelectorAll('.guard-tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    guardLogTab = btn.dataset.guardTab;
+    document.querySelectorAll('.guard-tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    renderGuardLog(latestGuardLogRows);
+  });
+});
+document.getElementById('reload-guard-log-btn')?.addEventListener('click', loadGuardLog);
+document.getElementById('guard-log-details')?.addEventListener('toggle', function onToggle() {
+  if (this.open && !guardLogLoaded) { guardLogLoaded = true; loadGuardLog(); }
+});
+
+async function loadGuardLog() {
+  if (!guardLogListEl) return;
+  guardLogListEl.innerHTML = '読み込み中…';
+  try {
+    const snap = await getDocs(query(
+      collection(db, 'ukoPointsLog'),
+      where('type', 'in', ['streakGuardBuy', 'streakGuardUse']),
+      limit(WISH_LOG_FETCH_LIMIT),
+    ));
+    const rows = snap.docs.map((d) => d.data())
+      .map((d) => ({ ...d, createdAtMs: d.createdAt?.toMillis?.() ?? 0 }))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+    renderGuardLog(rows);
+    resolveOmikujiNames(rows.filter((r) => !r.meta?.userName).map((r) => r.userId), () => renderGuardLog(latestGuardLogRows));
+  } catch (e) {
+    console.error('[admin] streak guard log load failed', e);
+    guardLogListEl.innerHTML = '読み込みに失敗しました。';
+  }
+}
+
+function renderGuardLog(rows) {
+  latestGuardLogRows = rows;
+  const buys = rows.filter((r) => r.type === 'streakGuardBuy').length;
+  const uses = rows.filter((r) => r.type === 'streakGuardUse').length;
+  if (guardLogCountEl) guardLogCountEl.textContent = `交換 ${buys}件 ／ 使用 ${uses}件`;
+  rows = rows.filter((r) => guardLogTab === 'all'
+    || (guardLogTab === 'use' ? r.type === 'streakGuardUse' : r.type !== 'streakGuardUse'));
+  if (!rows.length) { guardLogListEl.innerHTML = 'まだ履歴はありません。'; return; }
+  const table = document.createElement('table');
+  table.className = 'user-table';
+  table.innerHTML = '<thead><tr><th>日時</th><th>名前</th><th>内容</th><th>つないだ期間</th></tr></thead><tbody></tbody>';
+  const tbody = table.querySelector('tbody');
+  rows.forEach((r) => {
+    const name = lookupOmikujiName(r.userId, r.meta?.userName);
+    const isUse = r.type === 'streakGuardUse';
+    const m = r.meta || {};
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="white-space:nowrap;">${escapeHtml(fmtTimestamp(r.createdAtMs))}</td>
+      <td style="white-space:nowrap; max-width:140px; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(name)}">
+        <span class="admin-user-link" data-omikuji-id="${escapeHtml(r.userId)}" style="cursor:pointer; color:#2a6fdb; text-decoration:underline;">${escapeHtml(name)}</span>
+      </td>
+      <td style="white-space:nowrap;">${isUse ? `使用（${escapeHtml(String(m.qty || 1))}個）` : `交換（${-(r.amount || 0)}UP）`}</td>
+      <td style="white-space:nowrap;">${isUse ? `${escapeHtml(String(m.from || '?'))} → ${escapeHtml(String(m.to || '?'))}（${escapeHtml(String(m.streak || '?'))}日目）` : ''}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+  table.querySelectorAll('[data-omikuji-id]').forEach((el) => {
+    el.addEventListener('click', () => openEditorByOmikujiId(el.dataset.omikujiId));
+  });
+  guardLogListEl.innerHTML = '';
+  guardLogListEl.appendChild(table);
 }
 
 // ===== UP取得履歴（オークション・ミッション、2026-09-19追加） =====
@@ -1774,6 +1852,7 @@ async function loadAccounts() {
   if (latestUpLogDocs.length) renderUpLogHistory();
   if (latestLikeDocs.length) renderLikeUpHistory();
   if (latestWishLogRows.length) renderWishLog(latestWishLogRows);
+  if (latestGuardLogRows.length) renderGuardLog(latestGuardLogRows);
 
   allAccounts = usersSnap.docs
     .filter((userDoc) => (userDoc.data().achStats?.totalCount || 0) > 0)
@@ -2208,6 +2287,7 @@ const UPOINT_ITEMS_FOR_ADMIN = [
   { id: 'omikuji_starrail_gacha_unlock', name: 'スタレ裏面ガチャ解放', max: 1 },
   { id: 'omikuji_new_backs_ticker', name: '新着裏面の帯', max: 1 },
   { id: 'omikuji_wish_crystal', name: '願いの結晶（毎月1回）', max: null, monthly: true },
+  { id: 'omikuji_streak_guard', name: '継続のお守り（毎月1回）', max: null, monthly: true },
   { id: 'omikuji_like_give_boost', name: 'アゲいいねUPアップ（24時間）', max: 5 },
   { id: 'omikuji_like_receive_boost', name: 'モラいいねUPアップ（24時間）', max: 5 },
   { id: 'accountcenter_achievement_setting', name: 'アチーブメント設定を解放', max: 1 },

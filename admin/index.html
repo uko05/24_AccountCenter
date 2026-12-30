@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <title>管理画面 - アカウント管理</title>
-  <link rel="stylesheet" href="../style.css?v=20261204">
+  <link rel="stylesheet" href="../style.css?v=20261231">
   <link rel="icon" href="https://cdn.jsdelivr.net/gh/uko05/99_SharedImage@main/00_common/favicon_io/favicon.ico" type="image/x-icon">
 </head>
 <body>
@@ -77,6 +77,8 @@
       <div class="input-group">
         <label for="mail-wish-crystals">贈る願いの結晶の個数（0なら無し）</label>
         <input type="number" id="mail-wish-crystals" min="0" step="1" value="0">
+        <label for="mail-streak-guards">贈る継続のお守りの個数（0なら無し）</label>
+        <input type="number" id="mail-streak-guards" min="0" step="1" value="0">
       </div>
       <div class="input-group">
         <label for="mail-uko-points">贈るUP（0なら無し）</label>
@@ -241,6 +243,25 @@
         <div id="wish-log-count" class="section-desc" style="margin:0 0 6px;"></div>
         <div style="overflow-x:auto;">
           <div id="wish-log-list"></div>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section class="section" id="guard-log-section">
+    <details id="guard-log-details">
+      <summary style="cursor:pointer; color:var(--gold); font-size:0.82rem; letter-spacing:0.15em; font-weight:bold;">継続のお守りの履歴</summary>
+      <div style="margin-top:14px;">
+        <p class="section-desc">うーこポイント交換所で継続のお守りを交換した人と、おみくじの引き忘れでお守りが自動で使われて連続がつながった履歴です（新しい順、最大500件）。名前を押すとその人の編集画面を開きます。</p>
+        <button id="reload-guard-log-btn" class="secondary-btn" style="margin-bottom:10px;">再読み込み</button>
+        <div class="admin-tab-bar" id="guard-log-tabs" style="margin-bottom:10px;">
+          <button type="button" class="guard-tab-btn active" data-guard-tab="all">すべて</button>
+          <button type="button" class="guard-tab-btn" data-guard-tab="buy">交換</button>
+          <button type="button" class="guard-tab-btn" data-guard-tab="use">使用</button>
+        </div>
+        <div id="guard-log-count" class="section-desc" style="margin:0 0 6px;"></div>
+        <div style="overflow-x:auto;">
+          <div id="guard-log-list"></div>
         </div>
       </div>
     </details>
@@ -539,9 +560,9 @@
   <img id="admin-lightbox-img" src="" alt="" style="max-width:90vw; max-height:90vh; border-radius:8px;">
 </div>
 
-<span id="site-version" class="site-version">v1.32</span>
+<span id="site-version" class="site-version">v1.33</span>
 
-<script type="module" src="admin.js?v=55"></script>
+<script type="module" src="admin.js?v=56"></script>
 <script src="https://uko05.github.io/TopPage00/shared/sidebar.js"></script>
 </body>
 </html>
